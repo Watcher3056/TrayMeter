@@ -17,13 +17,13 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("TrayMeter Setup")]
 [assembly: AssemblyProduct("TrayMeter")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace TrayMeterSetup
 {
     static class Setup
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         public const string RepoUrl = "https://github.com/Watcher3056/TrayMeter";
         public static string Id = "TrayMeter";
         public static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "TrayMeter");

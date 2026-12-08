@@ -1,0 +1,8 @@
+{
+  "uuid": "traymeter@watcher3056.github.io",
+  "name": "TrayMeter",
+  "description": "CPU, GPU, RAM, disk and network as compact cards in the top bar. Hover a card for the top-3 programs, click it for System Monitor. Needs the TrayMeter app, which draws nothing in the tray while this is on.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/Watcher3056/TrayMeter",
+  "version": 1
+}

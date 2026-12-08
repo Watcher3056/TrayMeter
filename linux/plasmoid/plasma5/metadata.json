@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Id": "io.github.watcher3056.traymeter.plasma5",
+        "Name": "TrayMeter",
+        "Description": "CPU, GPU, RAM, disk and network as compact cards. Needs the TrayMeter app.",
+        "Icon": "utilities-system-monitor",
+        "Authors": [{ "Name": "Watcher3056" }],
+        "Category": "System Information",
+        "License": "MIT",
+        "Version": "1.2.0",
+        "Website": "https://github.com/Watcher3056/TrayMeter",
+        "ServiceTypes": ["Plasma/Applet"]
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-MainScript": "ui/main.qml",
+    "X-Plasma-API-Minimum-Version": "5.0"
+}

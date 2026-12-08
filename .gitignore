@@ -1,8 +1,10 @@
 # build output
 build/
 dist/
+dist-linux/
 *.exe
 *.ico
+__pycache__/
 # local screenshots and notes (not part of the project)
 /*.png
 TASK.md

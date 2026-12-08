@@ -567,8 +567,8 @@ namespace TrayMeter
                     }
                     else if (avail >= compact)
                     {
-                        // icons aren't on the taskbar (they wait under ^): free space, full or compact, covering nothing
-                        width = avail >= full ? full : compact;
+                        // icons aren't on the taskbar yet (they wait under ^): compact cards in free space, covering nothing
+                        width = compact;
                         nx = alignRight ? limit - width : left;
                     }
                     else if (DateTime.Now < iconGraceUntil) { Conceal(); return; }

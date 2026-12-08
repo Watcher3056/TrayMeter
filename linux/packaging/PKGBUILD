@@ -1,0 +1,15 @@
+pkgname=traymeter
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="CPU, GPU, RAM, disk and network in the panel, tray and on the desktop"
+arch=('any')
+url="https://github.com/Watcher3056/TrayMeter"
+license=('MIT')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk3' 'libayatana-appindicator' 'ttf-roboto')
+optdepends=('gtk-layer-shell: keep the desktop widget under windows on Wayland (KDE, Sway, Hyprland)')
+source=('stage.tar.gz')
+sha256sums=('SKIP')
+
+package() {
+  cp -a "$srcdir/usr" "$pkgdir/"
+}

@@ -43,10 +43,10 @@ namespace TrayMeter
         string iconState = "";
         EventWaitHandle exitSignal;
 
-        // Defaults = the look chosen on 2026-12-08: tray graphs with the name band on top, panel on the taskbar after the weather.
+        // Defaults = the look chosen on 2026-12-08: compact cards by the tray; tray graphs with the name band on top.
         Look look = Look.Graph;
         GraphLabel label = GraphLabel.Band;
-        PanelPlace place = PanelPlace.Left;
+        PanelPlace place = PanelPlace.Right;
         bool desktopOn;
         Point? deskPos;
         readonly bool[] on = { true, true, true, false, false };

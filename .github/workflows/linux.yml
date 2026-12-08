@@ -1,0 +1,109 @@
+name: Linux
+
+on:
+  push:
+    paths: ['linux/**', '.github/workflows/linux.yml']
+  workflow_dispatch:
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+      - run: bash linux/build-packages.sh
+      - name: Arch package
+        run: |
+          docker run --rm -v "$PWD/dist-linux/arch:/pkg" archlinux:latest bash -c '
+            pacman -Sy --noconfirm --needed base-devel >/dev/null &&
+            useradd -m builder && chown -R builder /pkg &&
+            su builder -c "cd /pkg && makepkg --nodeps --noconfirm -f"'
+          cp dist-linux/arch/*.pkg.tar.zst dist-linux/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            dist-linux/*.deb
+            dist-linux/*.rpm
+            dist-linux/*.pkg.tar.zst
+            dist-linux/traymeter-linux-*.tar.gz
+
+  install:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: ubuntu, image: 'ubuntu:24.04' }
+          - { distro: debian, image: 'debian:stable' }
+          - { distro: fedora, image: 'fedora:latest' }
+          - { distro: opensuse, image: 'opensuse/tumbleweed' }
+          - { distro: arch, image: 'archlinux:latest' }
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: pkgs }
+      - name: Install the package (dependencies come from the distro)
+        shell: sh
+        run: |
+          set -e
+          case "${{ matrix.distro }}" in
+            ubuntu|debian) apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./pkgs/traymeter_*_all.deb ;;
+            fedora) dnf install -y -q ./pkgs/traymeter-*.noarch.rpm ;;
+            opensuse) zypper --non-interactive install --allow-unsigned-rpm ./pkgs/traymeter-*.noarch.rpm ;;
+            arch) pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm ./pkgs/traymeter-*.pkg.tar.zst ;;
+          esac
+      - name: Self-test
+        shell: sh
+        run: traymeter --version && traymeter --self-test /tmp/selftest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'selftest-${{ matrix.distro }}', path: /tmp/selftest }
+
+  x11:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [xfce, kde, gnome]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: pkgs }
+      - run: bash linux/ci/session-x11.sh ${{ matrix.desktop }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'x11-${{ matrix.desktop }}', path: shots }
+
+  plasma6:
+    needs: packages
+    runs-on: ubuntu-24.04
+    container: { image: 'archlinux:latest', options: '--shm-size=1g' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: pkgs }
+      - name: Plasma 6 widget
+        run: |
+          pacman -Syu --noconfirm --needed plasma-desktop breeze xorg-server-xvfb xdotool imagemagick dbus mesa \
+            plasma-sdk ttf-dejavu ttf-roboto >/dev/null
+          pacman -U --noconfirm ./pkgs/traymeter-*.pkg.tar.zst >/dev/null
+          useradd -m tester && chown -R tester .
+          su tester -c 'bash linux/ci/session-x11.sh kde6'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: x11-kde6, path: shots }
+
+  wayland:
+    needs: packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: pkgs }
+      - run: bash linux/ci/session-wayland.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: wayland-sway, path: shots }

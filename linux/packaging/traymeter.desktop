@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TrayMeter
+GenericName=System Monitor
+Comment=CPU, GPU, RAM, disk and network in your tray and on your desktop
+Exec=traymeter
+Icon=traymeter
+Categories=System;Monitor;Utility;
+Keywords=cpu;gpu;ram;memory;disk;network;monitor;tray;widget;
+StartupNotify=false
+Terminal=false
