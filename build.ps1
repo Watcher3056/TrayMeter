@@ -1,0 +1,40 @@
+﻿# Builds TrayMeter with the C# compiler that ships with Windows (.NET Framework 4.x): nothing to install.
+#   build\TrayMeter.exe        the app
+#   dist\TrayMeter-Setup.exe   installer for Windows 10 / 11 (per-user, no admin rights)
+#   dist\TrayMeter.exe         portable copy
+# -Art also redraws the README pictures in docs\ (demo data).
+param([switch]$Art)
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+if (-not (Test-Path "$fw\csc.exe")) { $fw = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319" }
+$csc = "$fw\csc.exe"
+$wpf = "$fw\WPF"
+$common = @('/nologo', '/target:winexe', '/codepage:65001', '/optimize+',
+            '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+            "/r:$wpf\UIAutomationClient.dll", "/r:$wpf\UIAutomationTypes.dll", "/r:$wpf\WindowsBase.dll")
+$src = Get-ChildItem src\*.cs | ForEach-Object { $_.FullName }
+New-Item -ItemType Directory -Force build, dist | Out-Null
+
+# If this very build is running, close it first (only one TrayMeter runs at a time).
+$out = Join-Path $PSScriptRoot 'build\TrayMeter.exe'
+if (Get-Process TrayMeter -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $out }) {
+    Start-Process -Wait $out --exit; Start-Sleep -Milliseconds 1500
+}
+
+# Pass 1 without an icon; it draws the icon; pass 2 with it.
+& $csc @common '/out:build\TrayMeter.exe' $src
+if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+Start-Process -Wait -FilePath $out -ArgumentList '--ico', "$PSScriptRoot\build\TrayMeter.ico"
+& $csc @common '/win32icon:build\TrayMeter.ico' '/out:build\TrayMeter.exe' $src
+if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+
+# The installer carries the app inside.
+& $csc /nologo /target:winexe /codepage:65001 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    /win32icon:build\TrayMeter.ico /resource:build\TrayMeter.exe,TrayMeter.exe /out:dist\TrayMeter-Setup.exe installer\Setup.cs
+if ($LASTEXITCODE -ne 0) { throw 'installer build failed' }
+Copy-Item build\TrayMeter.exe dist\TrayMeter.exe -Force
+
+if ($Art) { Start-Process -Wait -FilePath $out -ArgumentList '--art', "$PSScriptRoot\docs" }
+'Built: build\TrayMeter.exe, dist\TrayMeter-Setup.exe, dist\TrayMeter.exe'

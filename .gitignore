@@ -1,0 +1,8 @@
+# build output
+build/
+dist/
+*.exe
+*.ico
+# local screenshots and notes (not part of the project)
+/*.png
+TASK.md
