@@ -82,7 +82,7 @@ No SDK needed, Windows already has the C# compiler:
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-You get `dist\TrayMeter-Setup.exe` and `dist\TrayMeter.exe`.
+You get the portable `dist\TrayMeter.exe`, plus the installer `dist\TrayMeter-Setup.exe` if [Inno Setup](https://jrsoftware.org/isinfo.php) is installed (the release builds use it).
 
 Linux packages: `bash linux/build-packages.sh` (`rpmbuild` is needed for the .rpm).
 

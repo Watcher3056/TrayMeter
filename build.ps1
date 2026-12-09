@@ -1,7 +1,7 @@
 ﻿# Builds TrayMeter with the C# compiler that ships with Windows (.NET Framework 4.x): nothing to install.
 #   build\TrayMeter.exe        the app
-#   dist\TrayMeter-Setup.exe   installer for Windows 10 / 11 (per-user, no admin rights)
 #   dist\TrayMeter.exe         portable copy
+#   dist\TrayMeter-Setup.exe   installer for Windows 10 / 11 (per-user, no admin rights), made with Inno Setup
 # -Art also redraws the README pictures in docs\ (demo data).
 param([switch]$Art)
 $ErrorActionPreference = 'Stop'
@@ -30,11 +30,16 @@ Start-Process -Wait -FilePath $out -ArgumentList '--ico', "$PSScriptRoot\build\T
 & $csc @common '/win32icon:build\TrayMeter.ico' '/out:build\TrayMeter.exe' $src
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 
-# The installer carries the app inside.
-& $csc /nologo /target:winexe /codepage:65001 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll `
-    /win32icon:build\TrayMeter.ico /resource:build\TrayMeter.exe,TrayMeter.exe /out:dist\TrayMeter-Setup.exe installer\Setup.cs
-if ($LASTEXITCODE -ne 0) { throw 'installer build failed' }
 Copy-Item build\TrayMeter.exe dist\TrayMeter.exe -Force
 
+# The installer: Inno Setup, when it is installed (the release builds on GitHub always have it).
+$iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+if (Test-Path $iscc) {
+    & $iscc /Q installer\TrayMeter.iss
+    if ($LASTEXITCODE -ne 0) { throw 'installer build failed' }
+    'Built: dist\TrayMeter.exe (portable), dist\TrayMeter-Setup.exe (installer)'
+} else {
+    'Built: dist\TrayMeter.exe (portable). Install Inno Setup 6 to also build the installer.'
+}
+
 if ($Art) { Start-Process -Wait -FilePath $out -ArgumentList '--art', "$PSScriptRoot\docs" }
-'Built: build\TrayMeter.exe, dist\TrayMeter-Setup.exe, dist\TrayMeter.exe'
