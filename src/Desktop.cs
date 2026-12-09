@@ -7,18 +7,21 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Automation;
 using System.Windows.Forms;
 
 namespace TrayMeter
 {
-    // Where the desktop icons are (UI Automation on the desktop list, every 2 s, background thread).
+    // Where the desktop icons are: UI Automation (the accessibility API) on the desktop list, on a background thread.
+    // A full read costs a few ms, so it runs every 5 s, and at once when icons are added or removed
+    // (the icon count is checked every second, which costs nothing).
     sealed class DesktopIcons : IDisposable
     {
         volatile Rectangle[] rects = new Rectangle[0];
-        int version, busy;
+        int version, busy, lastCount = -1, sinceScan;
         readonly System.Threading.Timer timer;
 
-        public DesktopIcons() { timer = new System.Threading.Timer(delegate { Scan(); }, null, 0, 2000); }
+        public DesktopIcons() { timer = new System.Threading.Timer(delegate { Tick(); }, null, 0, 1000); }
 
         public Rectangle[] Rects { get { return rects; } }
         public int Version { get { return Thread.VolatileRead(ref version); } }
@@ -33,58 +36,51 @@ namespace TrayMeter
             return pm;
         }
 
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
-        [DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr from, IntPtr to, ref PN.RECT r, int n);
-        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        [DllImport("kernel32.dll")] static extern IntPtr VirtualAllocEx(IntPtr p, IntPtr addr, IntPtr size, uint type, uint protect);
-        [DllImport("kernel32.dll")] static extern bool VirtualFreeEx(IntPtr p, IntPtr addr, IntPtr size, uint type);
-        [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(IntPtr p, IntPtr addr, ref PN.RECT data, IntPtr size, out IntPtr written);
-        [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr p, IntPtr addr, out PN.RECT data, IntPtr size, out IntPtr read);
 
-        // The desktop is a list view inside Explorer; ask it for each icon's rectangle (LVM_GETITEMRECT).
+        static readonly CacheRequest Bounds = MakeRequest();
+        static readonly Condition Items = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem);
+
+        static CacheRequest MakeRequest()
+        {
+            var r = new CacheRequest { AutomationElementMode = AutomationElementMode.None };
+            r.Add(AutomationElement.BoundingRectangleProperty);
+            return r;
+        }
+
+        static IntPtr DesktopList()
+        {
+            IntPtr def = PN.FindWindowEx(DesktopHost(), IntPtr.Zero, "SHELLDLL_DefView", null);
+            return PN.FindWindowEx(def, IntPtr.Zero, "SysListView32", null);
+        }
+
+        // Each icon's rectangle on screen, in one UI Automation round trip.
         public static List<Rectangle> ReadIcons(IntPtr list)
         {
             var found = new List<Rectangle>();
-            int pid;
-            GetWindowThreadProcessId(list, out pid);
-            IntPtr proc = OpenProcess(0x0008 | 0x0010 | 0x0020 | 0x0400, false, pid);   // VM_OPERATION | VM_READ | VM_WRITE | QUERY_INFORMATION
-            if (proc == IntPtr.Zero) return found;
-            IntPtr mem = VirtualAllocEx(proc, IntPtr.Zero, (IntPtr)4096, 0x3000, 0x04);
-            try
-            {
-                if (mem == IntPtr.Zero) return found;
-                int count = (int)SendMessage(list, 0x1004 /* LVM_GETITEMCOUNT */, IntPtr.Zero, IntPtr.Zero);
-                for (int i = 0; i < count && i < 2000; i++)
+            var root = AutomationElement.FromHandle(list);
+            using (Bounds.Activate())
+                foreach (AutomationElement e in root.FindAll(TreeScope.Children, Items))
                 {
-                    var r = new PN.RECT { L = 0 /* LVIR_BOUNDS */ };
-                    IntPtr io;
-                    if (!WriteProcessMemory(proc, mem, ref r, (IntPtr)16, out io)) break;
-                    if (SendMessage(list, 0x100E /* LVM_GETITEMRECT */, (IntPtr)i, mem) == IntPtr.Zero) continue;
-                    if (!ReadProcessMemory(proc, mem, out r, (IntPtr)16, out io)) break;
-                    MapWindowPoints(list, IntPtr.Zero, ref r, 2);
-                    if (r.R > r.L && r.B > r.T) found.Add(Rectangle.FromLTRB(r.L, r.T, r.R, r.B));
+                    var r = (System.Windows.Rect)e.GetCachedPropertyValue(AutomationElement.BoundingRectangleProperty);
+                    if (!r.IsEmpty && r.Width > 0 && r.Height > 0)
+                        found.Add(new Rectangle((int)Math.Round(r.X), (int)Math.Round(r.Y), (int)Math.Round(r.Width), (int)Math.Round(r.Height)));
                 }
-            }
-            finally
-            {
-                if (mem != IntPtr.Zero) VirtualFreeEx(proc, mem, IntPtr.Zero, 0x8000);
-                CloseHandle(proc);
-            }
             return found;
         }
 
-        void Scan()
+        void Tick()
         {
             if (Interlocked.Exchange(ref busy, 1) == 1) return;
             try
             {
-                var found = new List<Rectangle>();
-                IntPtr def = PN.FindWindowEx(DesktopHost(), IntPtr.Zero, "SHELLDLL_DefView", null);
-                IntPtr list = PN.FindWindowEx(def, IntPtr.Zero, "SysListView32", null);
-                if (list != IntPtr.Zero && PN.IsWindowVisible(list)) found = ReadIcons(list);
-                var arr = found.ToArray();
+                IntPtr list = DesktopList();
+                bool shown = list != IntPtr.Zero && PN.IsWindowVisible(list);
+                int count = shown ? (int)SendMessage(list, 0x1004 /* LVM_GETITEMCOUNT */, IntPtr.Zero, IntPtr.Zero) : 0;
+                if (count == lastCount && ++sinceScan < 5) return;
+                lastCount = count;
+                sinceScan = 0;
+                var arr = shown && count > 0 ? ReadIcons(list).ToArray() : new Rectangle[0];
                 if (!Same(arr, rects)) { rects = arr; Interlocked.Increment(ref version); }
             }
             catch { }

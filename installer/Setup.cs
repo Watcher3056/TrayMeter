@@ -11,19 +11,25 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("TrayMeter Setup")]
+[assembly: AssemblyDescription("Installs TrayMeter for the current user")]
 [assembly: AssemblyProduct("TrayMeter")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyCompany("Watcher3056")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Max Toka. MIT License.")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyInformationalVersion("1.2.1")]
 
 namespace TrayMeterSetup
 {
     static class Setup
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public const string RepoUrl = "https://github.com/Watcher3056/TrayMeter";
         public static string Id = "TrayMeter";
         public static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "TrayMeter");
@@ -138,16 +144,22 @@ namespace TrayMeterSetup
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
             try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\" + Id, false); } catch { }   // app settings
             try { if (File.Exists(Exe)) File.Delete(Exe); } catch { }
-
-            // This uninstaller may be running from the folder it removes: let cmd finish the job a moment later.
-            var psi = new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + Dir + "\"");
-            psi.CreateNoWindow = true;
-            psi.UseShellExecute = false;
-            psi.WindowStyle = ProcessWindowStyle.Hidden;
-            Process.Start(psi);
+            RemoveFolder();
 
             if (!Silent) MessageBox.Show("TrayMeter has been removed.", "TrayMeter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
+        }
+
+        // This uninstaller usually runs from the folder it removes. A running program can't be deleted,
+        // but it can be moved: it steps out to the temp folder (which Windows clears), then the folder goes.
+        static void RemoveFolder()
+        {
+            try { Environment.CurrentDirectory = Path.GetTempPath(); } catch { }
+            string self = Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
+            string dir = Path.GetFullPath(Dir).TrimEnd('\\') + "\\";
+            if (self.StartsWith(dir, StringComparison.OrdinalIgnoreCase))
+                try { File.Move(self, Path.Combine(Path.GetTempPath(), "TrayMeter-uninstall-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe")); } catch { }
+            try { Directory.Delete(Dir, true); } catch { }
         }
 
         // Ask a running TrayMeter to close cleanly (it listens for this signal), then make sure it's gone.
@@ -181,20 +193,42 @@ namespace TrayMeterSetup
 
         static void MakeShortcut(string lnkPath, string target, string description)
         {
-            Type t = Type.GetTypeFromProgID("WScript.Shell");
-            object shell = Activator.CreateInstance(t);
+            var link = (IShellLinkW)new ShellLink();
             try
             {
-                object lnk = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
-                Type lt = lnk.GetType();
-                lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, lnk, new object[] { target });
-                lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lnk, new object[] { Path.GetDirectoryName(target) });
-                lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { description });
-                lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, lnk, new object[] { target + ",0" });
-                lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
-                Marshal.ReleaseComObject(lnk);
+                link.SetPath(target);
+                link.SetWorkingDirectory(Path.GetDirectoryName(target));
+                link.SetDescription(description);
+                link.SetIconLocation(target, 0);
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(lnkPath, true);
             }
-            finally { Marshal.ReleaseComObject(shell); }
+            finally { Marshal.ReleaseComObject(link); }
+        }
+
+        // The Windows shell's own shortcut object (IShellLink).
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+        interface IShellLinkW
+        {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, IntPtr findData, int flags);
+            void GetIDList(out IntPtr idl);
+            void SetIDList(IntPtr idl);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int max);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int max);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int max);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+            void GetHotkey(out short hotkey);
+            void SetHotkey(short hotkey);
+            void GetShowCmd(out int show);
+            void SetShowCmd(int show);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int max, out int index);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string rel, int reserved);
+            void Resolve(IntPtr hwnd, int flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
         }
 
         public static bool AppsLight()

@@ -11,8 +11,13 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("TrayMeter")]
+[assembly: AssemblyDescription("CPU, GPU, RAM, disk and network load on the taskbar")]
 [assembly: AssemblyProduct("TrayMeter")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyCompany("Watcher3056")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Max Toka. MIT License.")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyInformationalVersion("1.2.1")]
 
 namespace TrayMeter
 {
